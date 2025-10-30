@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Image Filter Studio</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.css">
+    <style>
+        /* --- Basic Setup and Theming --- */
+        :root {
+            --bg-color: #f0f2f5;
+            --widget-bg-color: #ffffff;
+            --text-color: #333;
+            --primary-color: #007bff;
+            --primary-hover-color: #0056b3;
+            --shadow-color: rgba(0, 0, 0, 0.1);
+            --border-color: #ddd;
+        }
+
+        .dark-theme {
+            --bg-color: #1a1a1a;
+            --widget-bg-color: #2c2c2c;
+            --text-color: #f0f2f5;
+            --primary-color: #4da3ff;
+            --primary-hover-color: #1a75ff;
+            --shadow-color: rgba(0, 0, 0, 0.4);
+            --border-color: #444;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            min-height: 100vh;
+            transition: background-color 0.3s, color 0.3s;
+        }
+
+        /* --- Main Container --- */
+        .container {
+            width: 100%;
+            max-width: 1200px;
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 20px;
+        }
+
+        @media (min-width: 992px) {
+            .container {
+                grid-template-columns: 3fr 1fr;
+            }
+        }
+
+        /* --- Header --- */
+        header {
+            grid-column: 1 / -1;
+            text-align: center;
+            padding: 10px 0;
+            position: relative;
+        }
+
+        header h1 {
+            margin: 0;
+            font-size: 2em;
+            font-weight: 600;
+        }
+
+        /* --- Theme Toggle --- */
+        #theme-toggle {
+            position: absolute;
+            top: 50%;
+            right: 10px;
+            transform: translateY(-50%);
+            background: none;
+            border: 1px solid var(--border-color);
+            color: var(--text-color);
+            padding: 8px 12px;
+            border-radius: 20px;
+            cursor: pointer;
+            transition: background-color 0.3s, border-color 0.3s;
+        }
+
+        #theme-toggle:hover {
+            background-color: var(--primary-color);
+            color: white;
+            border-color: var(--primary-color);
+        }
+
+        /* --- Main Content: Image Preview --- */
+        .main-content {
+            background-color: var(--widget-bg-color);
+            border-radius: 12px;
+            box-shadow: 0 4px 15px var(--shadow-color);
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 400px;
+            overflow: hidden;
+        }
+
+        #image-canvas {
+            max-width: 100%;
+            max-height: 60vh;
+            object-fit: contain;
+            border-radius: 8px;
+            transition: filter 0.3s ease-in-out;
+        }
+        
+        #image-cropper-preview {
+            display: none;
+            max-width: 100%;
+        }
+
+        /* Cropper.js handles are more visible */
+        .cropper-view-box,
+        .cropper-face {
+            box-shadow: 0 0 0 1px #39f;
+        }
+
+        .cropper-line {
+            background-color: #39f;
+        }
+
+        .cropper-point {
+            background-color: #39f;
+            height: 10px;
+            width: 10px;
+            opacity: .75;
+        }
+
+        /* --- Sidebar: Controls --- */
+        .sidebar {
+            background-color: var(--widget-bg-color);
+            border-radius: 12px;
+            box-shadow: 0 4px 15px var(--shadow-color);
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+        
+        /* --- Crop Preview --- */
+        .crop-preview-container {
+            display: none; /* Hidden by default */
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+            padding-bottom: 15px;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .crop-preview-container h3 {
+            margin: 0;
+            font-size: 1.1em;
+            font-weight: 500;
+        }
+
+        #crop-preview {
+            width: 150px;
+            height: 150px;
+            overflow: hidden;
+            border: 2px solid var(--border-color);
+        }
+
+        .filter {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .filter-header {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 10px;
+        }
+
+        .filter-header label {
+            font-weight: 500;
+            position: relative;
+        }
+        
+        .tooltip {
+            visibility: hidden;
+            width: 160px;
+            background-color: #555;
+            color: #fff;
+            text-align: center;
+            border-radius: 6px;
+            padding: 5px 0;
+            position: absolute;
+            z-index: 1;
+            bottom: 125%;
+            left: 50%;
+            margin-left: -80px;
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+
+        .tooltip::after {
+            content: "";
+            position: absolute;
+            top: 100%;
+            left: 50%;
+            margin-left: -5px;
+            border-width: 5px;
+            border-style: solid;
+            border-color: #555 transparent transparent transparent;
+        }
+
+        .filter-header label:hover .tooltip {
+            visibility: visible;
+            opacity: 1;
+        }
+
+
+        input[type="range"] {
+            -webkit-appearance: none;
+            width: 100%;
+            height: 8px;
+            background: var(--border-color);
+            border-radius: 5px;
+            outline: none;
+            opacity: 0.7;
+            transition: opacity 0.2s;
+        }
+
+        input[type="range"]:hover {
+            opacity: 1;
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            background: var(--primary-color);
+            cursor: pointer;
+            border-radius: 50%;
+            border: 2px solid var(--widget-bg-color);
+            box-shadow: 0 0 5px rgba(0,0,0,0.2);
+        }
+
+        input[type="range"]::-moz-range-thumb {
+            width: 20px;
+            height: 20px;
+            background: var(--primary-color);
+            cursor: pointer;
+            border-radius: 50%;
+            border: 2px solid var(--widget-bg-color);
+            box-shadow: 0 0 5px rgba(0,0,0,0.2);
+        }
+
+        /* --- Action Buttons --- */
+        .action-buttons {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 15px;
+        }
+
+        @media (min-width: 480px) {
+            .action-buttons {
+                grid-template-columns: 1fr 1fr;
+            }
+        }
+        
+        @media (min-width: 992px) {
+            .action-buttons {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .btn {
+            padding: 12px 15px;
+            border: none;
+            border-radius: 8px;
+            font-size: 1rem;
+            font-weight: 500;
+            cursor: pointer;
+            transition: background-color 0.3s, transform 0.2s, box-shadow 0.3s;
+            background-color: var(--primary-color);
+            color: white;
+            text-align: center;
+        }
+        
+        .btn:hover {
+            background-color: var(--primary-hover-color);
+            transform: translateY(-2px);
+            box-shadow: 0 4px 10px var(--shadow-color);
+        }
+
+        #upload-label {
+            display: block;
+        }
+
+        #reset-btn {
+            background-color: #6c757d;
+        }
+        
+        #reset-btn:hover {
+             background-color: #5a6268;
+        }
+        
+        .download-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+        
+        #download-btn {
+            background-color: #28a745;
+        }
+        
+        #download-btn:hover {
+            background-color: #218838;
+        }
+
+        input[type="file"] {
+            display: none;
+        }
+
+        #crop-btn, #auto-enhance-btn {
+            background-color: #17a2b8;
+        }
+        #crop-btn:hover, #auto-enhance-btn:hover {
+            background-color: #138496;
+        }
+        #download-format {
+            padding: 8px;
+            border-radius: 5px;
+            border: 1px solid var(--border-color);
+            background-color: var(--widget-bg-color);
+            color: var(--text-color);
+            font-size: 1rem;
+        }
+
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <header>
+            <h1>Image Filter Studio</h1>
+            <button id="theme-toggle">Toggle Theme</button>
+        </header>
+
+        <main class="main-content">
+            <canvas id="image-canvas"></canvas>
+            <img id="image-cropper-preview">
+        </main>
+
+        <aside class="sidebar">
+            <div class="action-buttons">
+                 <label for="image-upload" class="btn" id="upload-label">Upload Image</label>
+                 <input type="file" id="image-upload" accept="image/png, image/jpeg, image/jpg">
+                 <button id="crop-btn" class="btn">Crop Image</button>
+                 <button id="auto-enhance-btn" class="btn">Auto Enhance</button>
+                 <button id="reset-btn" class="btn">Reset Filters</button>
+                 <div class="download-container">
+                    <select id="download-format" class="btn">
+                        <option value="image/png">PNG</option>
+                        <option value="image/jpeg">JPEG</option>
+                        <option value="image/webp">WEBP</option>
+                    </select>
+                    <button id="download-btn" class="btn">Download</button>
+                </div>
+            </div>
+            
+            <div class="crop-preview-container">
+                <h3>Crop Preview</h3>
+                <div id="crop-preview"></div>
+            </div>
+
+            <div class="filters-list">
+                <div class="filter">
+                    <div class="filter-header">
+                        <label for="brightness">Brightness <span class="tooltip">Adjust image brightness</span></label>
+                        <span id="brightness-value">100%</span>
+                    </div>
+                    <input type="range" id="brightness" min="0" max="200" value="100" title="Adjust image brightness">
+                </div>
+                <!-- Other filters remain the same -->
+                 <div class="filter">
+                    <div class="filter-header">
+                        <label for="contrast">Contrast <span class="tooltip">Adjust image contrast</span></label>
+                        <span id="contrast-value">100%</span>
+                    </div>
+                    <input type="range" id="contrast" min="0" max="200" value="100" title="Adjust image contrast">
+                </div>
+                <div class="filter">
+                    <div class="filter-header">
+                        <label for="saturate">Saturation <span class="tooltip">Adjust image saturation</span></label>
+                        <span id="saturate-value">100%</span>
+                    </div>
+                    <input type="range" id="saturate" min="0" max="200" value="100" title="Adjust image saturation">
+                </div>
+                <div class="filter">
+                    <div class="filter-header">
+                        <label for="grayscale">Grayscale <span class="tooltip">Convert to grayscale</span></label>
+                        <span id="grayscale-value">0%</span>
+                    </div>
+                    <input type="range" id="grayscale" min="0" max="100" value="0" title="Convert to grayscale">
+                </div>
+                <div class="filter">
+                    <div class="filter-header">
+                        <label for="sepia">Sepia <span class="tooltip">Apply sepia effect</span></label>
+                        <span id="sepia-value">0%</span>
+                    </div>
+                    <input type="range" id="sepia" min="0" max="100" value="0" title="Apply sepia effect">
+                </div>
+                <div class="filter">
+                    <div class="filter-header">
+                        <label for="blur">Blur <span class="tooltip">Blur the image</span></label>
+                        <span id="blur-value">0px</span>
+                    </div>
+                    <input type="range" id="blur" min="0" max="10" value="0" step="0.1" title="Blur the image">
+                </div>
+                <div class="filter">
+                    <div class="filter-header">
+                        <label for="invert">Invert <span class="tooltip">Invert image colors</span></label>
+                        <span id="invert-value">0%</span>
+                    </div>
+                    <input type="range" id="invert" min="0" max="100" value="0" title="Invert image colors">
+                </div>
+                <div class="filter">
+                    <div class="filter-header">
+                        <label for="hue-rotate">Hue Rotation <span class="tooltip">Rotate image hue</span></label>
+                        <span id="hue-rotate-value">0deg</span>
+                    </div>
+                    <input type="range" id="hue-rotate" min="0" max="360" value="0" title="Rotate image hue">
+                </div>
+            </div>
+        </aside>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // --- Element Selection ---
+            const canvas = document.getElementById('image-canvas');
+            const ctx = canvas.getContext('2d');
+            const imageUpload = document.getElementById('image-upload');
+            const downloadBtn = document.getElementById('download-btn');
+            const resetBtn = document.getElementById('reset-btn');
+            const themeToggle = document.getElementById('theme-toggle');
+            const cropBtn = document.getElementById('crop-btn');
+            const autoEnhanceBtn = document.getElementById('auto-enhance-btn');
+            const downloadFormat = document.getElementById('download-format');
+            const cropperPreviewImg = document.getElementById('image-cropper-preview');
+            const cropPreviewContainer = document.querySelector('.crop-preview-container');
+            
+            let cropper;
+
+            const filters = {
+                brightness: { el: document.getElementById('brightness'), valEl: document.getElementById('brightness-value'), default: 100, unit: '%' },
+                contrast: { el: document.getElementById('contrast'), valEl: document.getElementById('contrast-value'), default: 100, unit: '%' },
+                saturate: { el: document.getElementById('saturate'), valEl: document.getElementById('saturate-value'), default: 100, unit: '%' },
+                grayscale: { el: document.getElementById('grayscale'), valEl: document.getElementById('grayscale-value'), default: 0, unit: '%' },
+                sepia: { el: document.getElementById('sepia'), valEl: document.getElementById('sepia-value'), default: 0, unit: '%' },
+                blur: { el: document.getElementById('blur'), valEl: document.getElementById('blur-value'), default: 0, unit: 'px' },
+                invert: { el: document.getElementById('invert'), valEl: document.getElementById('invert-value'), default: 0, unit: '%' },
+                'hue-rotate': { el: document.getElementById('hue-rotate'), valEl: document.getElementById('hue-rotate-value'), default: 0, unit: 'deg' }
+            };
+
+            let originalImage = new Image();
+            originalImage.crossOrigin = "Anonymous"; 
+
+            function loadDefaultImage() {
+                originalImage.onload = () => drawImageWithFilters();
+                originalImage.src = 'https://images.unsplash.com/photo-1605723517503-3cadb5818a0c?ixlib=rb-4.0.3&ixid=MnwxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8&auto=format&fit=crop&w=870&q=80';
+            }
+
+            imageUpload.addEventListener('change', (e) => {
+                const file = e.target.files[0];
+                if (file) {
+                    const reader = new FileReader();
+                    reader.onload = (event) => {
+                        originalImage.onload = () => drawImageWithFilters();
+                        originalImage.src = event.target.result;
+                    };
+                    reader.readAsDataURL(file);
+                }
+            });
+
+            function drawImageWithFilters() {
+                if (!originalImage.src) return;
+                
+                const tempCanvas = document.createElement('canvas');
+                const tempCtx = tempCanvas.getContext('2d');
+                tempCanvas.width = originalImage.naturalWidth;
+                tempCanvas.height = originalImage.naturalHeight;
+                
+                const filterString = Object.entries(filters)
+                    .map(([key, { el, unit }]) => `${key}(${el.value}${unit})`)
+                    .join(' ');
+
+                tempCtx.filter = filterString;
+                tempCtx.drawImage(originalImage, 0, 0);
+
+                canvas.width = tempCanvas.width;
+                canvas.height = tempCanvas.height;
+                ctx.drawImage(tempCanvas, 0, 0);
+            }
+
+            Object.values(filters).forEach(({ el, valEl, unit }) => {
+                el.addEventListener('input', () => {
+                    valEl.textContent = el.value + unit;
+                    drawImageWithFilters();
+                });
+            });
+
+            resetBtn.addEventListener('click', () => {
+                if (cropper) return;
+                Object.values(filters).forEach(filter => {
+                    filter.el.value = filter.default;
+                    filter.valEl.textContent = filter.default + filter.unit;
+                });
+                drawImageWithFilters();
+            });
+
+            downloadBtn.addEventListener('click', () => {
+                if (!originalImage.src) {
+                    alert('Please upload an image first.');
+                    return;
+                }
+                const format = downloadFormat.value;
+                const link = document.createElement('a');
+                link.download = `filtered-image.${format.split('/')[1]}`;
+                link.href = canvas.toDataURL(format);
+                link.click();
+            });
+
+            themeToggle.addEventListener('click', () => {
+                document.body.classList.toggle('dark-theme');
+                themeToggle.textContent = document.body.classList.contains('dark-theme') ? 'Light Mode' : 'Dark Mode';
+            });
+
+            // --- Cropper ---
+            cropBtn.addEventListener('click', () => {
+                if (!originalImage.src) {
+                    alert('Please upload an image first.');
+                    return;
+                }
+
+                if (cropper) {
+                    const croppedCanvas = cropper.getCroppedCanvas();
+                    originalImage.src = croppedCanvas.toDataURL();
+                    
+                    cropper.destroy();
+                    cropper = null;
+                    
+                    cropperPreviewImg.style.display = 'none';
+                    canvas.style.display = 'block';
+                    cropPreviewContainer.style.display = 'none';
+                    cropBtn.textContent = 'Crop Image';
+                    return;
+                }
+                
+                canvas.style.display = 'none';
+                cropperPreviewImg.style.display = 'block';
+                cropperPreviewImg.src = originalImage.src; 
+                cropPreviewContainer.style.display = 'flex';
+
+                cropper = new Cropper(cropperPreviewImg, {
+                    preview: '#crop-preview',
+                    background: false
+                });
+                cropBtn.textContent = 'Apply Crop';
+            });
+            
+            // --- Auto Enhance ---
+            autoEnhanceBtn.addEventListener('click', () => {
+                if (!originalImage.src || cropper) return;
+                
+                filters.brightness.el.value = 110;
+                filters.contrast.el.value = 110;
+                filters.saturate.el.value = 105;
+
+                filters.brightness.valEl.textContent = '110%';
+                filters.contrast.valEl.textContent = '110%';
+                filters.saturate.valEl.textContent = '105%';
+                
+                drawImageWithFilters();
+            });
+
+
+            loadDefaultImage();
+        });
+    </script>
+</body>
+</html>
